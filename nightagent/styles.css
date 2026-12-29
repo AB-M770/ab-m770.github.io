@@ -97,3 +97,6 @@ td.l,th.l{text-align:left}tfoot td{font-weight:600;border-bottom:0}
 @media(prefers-reduced-motion:no-preference){button{transition:border-color .12s,background .12s}}
 .narrow{max-width:440px;width:100%;margin:0 auto}.narrow h1{font-size:22px}
 details>.in{padding:4px 14px 14px}
+
+label.check { display: flex; flex-direction: row; align-items: center; gap: 8px; width: auto; }
+label.check input { width: auto; min-height: 0; margin: 0; }

@@ -543,9 +543,10 @@ async function turnOnAlerts() {
 // ---------- sign-in ----------
 function SignIn() {
   const f = form("signin");
-  return x`<section class="panel narrow"><header><h1>Sign in to NightAgent</h1></header><form class="in" onSubmit=${(e) => { e.preventDefault(); act("signin", async () => { await P.auth.signIn(f.email ?? "", f.password ?? ""); closeForm("signin"); }); }}>
-    <${F} f="signin" n="email" l="Work email" type="email" autocomplete="username" required=${true} />
-    <${F} f="signin" n="password" l="Password" type="password" autocomplete="current-password" required=${true} />
+  return x`<section class="panel narrow"><header><h1>Sign in to NightAgent</h1></header><form class="in" onSubmit=${(e) => { e.preventDefault(); const typed = new FormData(e.target); /* what the boxes hold, also when a password manager filled them */ act("signin", async () => { await P.auth.signIn(typed.get("email"), typed.get("password")); closeForm("signin"); }); }}>
+    <${F} f="signin" n="email" l="Work email" type="email" name="email" autocomplete="username" required=${true} />
+    <${F} f="signin" n="password" l="Password" type=${f.show ? "text" : "password"} name="password" autocomplete="current-password" required=${true} />
+    <label class="check"><input type="checkbox" checked=${!!f.show} onChange=${(e) => { f.password = e.target.form.elements.password.value; f.show = e.target.checked; draw(); }} /> Show password</label>
     <div class="row"><button class="go" disabled=${busy.has("signin")}>${busy.has("signin") ? "Signing in…" : "Sign in"}</button></div>
     ${P.auth.badLink && x`<p class="note warn">That link has expired or was already used. Ask the owner to send a new one.</p>`}
     <p class="soft small">No account, or forgot your password? Ask the owner.</p></form></section>`;
