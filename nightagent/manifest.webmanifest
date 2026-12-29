@@ -1,0 +1,16 @@
+{
+  "name": "NightAgent",
+  "short_name": "NightAgent",
+  "description": "AB&M Logistics dispatch board",
+  "id": "./",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#1240e0",
+  "theme_color": "#1240e0",
+  "icons": [
+    { "src": "icons/192.png", "sizes": "192x192", "type": "image/png" },
+    { "src": "icons/512.png", "sizes": "512x512", "type": "image/png" },
+    { "src": "icons/512-maskable.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ]
+}
