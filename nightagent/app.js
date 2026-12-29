@@ -547,6 +547,7 @@ function SignIn() {
     <${F} f="signin" n="email" l="Work email" type="email" autocomplete="username" required=${true} />
     <${F} f="signin" n="password" l="Password" type="password" autocomplete="current-password" required=${true} />
     <div class="row"><button class="go" disabled=${busy.has("signin")}>${busy.has("signin") ? "Signing in…" : "Sign in"}</button></div>
+    ${P.auth.badLink && x`<p class="note warn">That link has expired or was already used. Ask the owner to send a new one.</p>`}
     <p class="soft small">No account, or forgot your password? Ask the owner.</p></form></section>`;
 }
 function Account() {
@@ -555,6 +556,17 @@ function Account() {
     <p>Signed in as ${D.user.email}</p>
     <${F} f="account" n="next" l="New password" type="password" autocomplete="new-password" hint="At least 10 characters" />
     <div class="row"><button class="go" disabled=${busy.has("password")}>Change password</button><${Btn} on=${() => P.auth.signOut()}>Sign out<//></div></form></section>`;
+}
+
+// Someone who came by an emailed link has no password yet. That is remembered in case they close the window first.
+const NEEDS_PASSWORD = "nightagent-needs-password";
+const needsPassword = () => { try { return localStorage.getItem(NEEDS_PASSWORD) === D.user?.id; } catch { return false; } };
+function ChoosePassword() {
+  const f = form("account");
+  return x`<section class="panel narrow"><header><h1>Choose your password</h1></header><form class="in" onSubmit=${(e) => { e.preventDefault(); act("password", async () => { if ((f.next ?? "").length < 10) throw new Error("Use at least 10 characters."); await P.auth.setPassword(f.next); localStorage.removeItem(NEEDS_PASSWORD); closeForm("account"); toast("You're in. Next time, sign in with this password."); }); }}>
+    <p>You're signed in as ${D.user.email}.</p>
+    <${F} f="account" n="next" l="New password" type="password" autocomplete="new-password" hint="At least 10 characters" required=${true} />
+    <div class="row"><button class="go" disabled=${busy.has("password")}>Save and open NightAgent</button></div></form></section>`;
 }
 
 // ---------- frame ----------
@@ -573,6 +585,7 @@ function Header() {
 function App() {
   if (!P || D.user === undefined) return x`<p class="soft">Opening NightAgent…</p>`;
   if (!D.user) return x`<${SignIn} />`;
+  if (needsPassword()) return x`<${ChoosePassword} />`;
   const r = route();
   return x`${P.demo && x`<div class="note row"><span><span class="strong">Try-it copy.</span> These loads, names and rates are made up, and what you change stays in this browser. The check-call button opens a real Gmail message to a made-up address, so don't send it.</span><${Btn} on=${() => { S.forms = {}; P.startOver(); toast("Fresh loads are up."); }}>Start over<//></div>`}
     ${r === "reports" ? x`<${Reports} />` : r === "account" && !P.demo ? x`<${Account} />` : r.startsWith("load-") ? x`<${LoadPage} id=${r.slice(5)} key=${r} />` : x`<${Board} />`}`;
@@ -636,7 +649,10 @@ async function start() {
     const before = D.user?.id;
     D.user = user; D.me = user?.id ?? null;
     if (before && before !== user?.id) { sessionStorage.removeItem(KEEP); return location.reload(); }
-    if (user && !before) openData();
+    if (user && !before) {
+      if (P.auth.invited) try { localStorage.setItem(NEEDS_PASSWORD, user.id); } catch { /* storage is off */ }
+      openData();
+    }
     draw();
   });
   draw();

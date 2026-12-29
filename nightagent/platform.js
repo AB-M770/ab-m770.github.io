@@ -12,7 +12,11 @@ export async function connect() {
     Object.assign(s, { src: "vendor/supabase.js", onload: resolve, onerror: () => reject(new Error("The database library didn't load.")) });
     document.head.append(s);
   });
-  return live(globalThis.supabase.createClient(SUPABASE_URL, SUPABASE_KEY));
+  // An emailed invite or reset link signs the person in through the address. This has to be read before the library clears it.
+  const link = new URLSearchParams(location.hash.slice(1));
+  const from = { invited: ["invite", "recovery"].includes(link.get("type")), badLink: link.has("error_code") || link.has("error") };
+  if (from.badLink) history.replaceState(null, "", location.pathname);
+  return live(globalThis.supabase.createClient(SUPABASE_URL, SUPABASE_KEY), from);
 }
 
 const split = (path) => { const [collection, id] = path.split("/"); return { p_collection: collection, p_id: id }; };
@@ -22,7 +26,7 @@ function check({ data, error }) {
   throw Object.assign(new Error(error.message), { code });
 }
 
-function live(sb) {
+function live(sb, from) {
   const all = async (name) => {
     const out = [];
     // The database returns at most 1,000 rows a call.
@@ -64,6 +68,7 @@ function live(sb) {
   return {
     demo: false,
     auth: {
+      ...from,
       onChange: (fn) => sb.auth.onAuthStateChange((_e, session) => setTimeout(() => fn(session ? { id: session.user.id, email: session.user.email } : null))),
       signIn: async (email, password) => {
         const { error } = await sb.auth.signInWithPassword({ email: email.trim(), password });
