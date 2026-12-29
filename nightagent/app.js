@@ -9,6 +9,7 @@ import { cleanConfig, DIMENSIONS, MEASURES, RANGES, reportRows, runReport, START
 import { readQuestion, readReply, writeCheckCall } from "./claude.js";
 import { composeLink, isEmail, repliesLink } from "./mail.js";
 import { connect } from "./platform.js";
+import { makeInbox } from "./inbox.js";
 
 const S = { risk: null, find: "", forms: {}, report: { name: STARTER_REPORTS[0].name, config: STARTER_REPORTS[0].config }, drill: null, ask: "", replies: {}, editing: null, updating: null, notify: false };
 const D = { state: "starting", user: undefined, docs: new Map(), loads: [], carriers: {}, notes: [], saved: [], sync: null, history: null, historyState: "idle", me: null, people: {} };
@@ -61,6 +62,9 @@ function F({ f, n, l, hint, type = "text", options, cls = "", ...rest }) {
 }
 const Btn = ({ k, on, cls = "", children, off, ...rest }) => x`<button type="button" class=${cls} disabled=${off || (k && busy.has(k))} onClick=${on} ...${rest}>${children}</button>`;
 const Tag = ({ risk }) => x`<span class="tag ${risk} ${{ late: "bad", risk: "warn", quiet: "warn", ok: "good" }[risk] ?? "soft"}">${RISKS.find((r) => r.key === risk).label}</span>`;
+
+// The Inbox is its own file. It gets the page's helpers, and P as a function because it isn't connected yet.
+const inbox = makeInbox({ S, D, P: () => P, busy, F, Btn, form, closeForm, act, draw, go, toast, when, ago, who });
 
 // ---------- saving ----------
 const entry = (kind, text, extra = {}) => ({ [newId()]: { at: nowIso(), by: D.me ?? null, kind, text, ...extra } });
@@ -579,8 +583,8 @@ addEventListener("beforeinstallprompt", (e) => { e.preventDefault(); installer =
 addEventListener("appinstalled", () => { installer = null; draw(); });
 function Header() {
   const r = route();
-  const tabButton = (name, label) => x`<button type="button" aria-current=${(r.startsWith("load-") ? "board" : r) === name ? "page" : null} onClick=${() => go(name)}>${label}</button>`;
-  return x`<span class="brand">NightAgent</span>${D.user && x`${tabButton("board", "Board")}${tabButton("reports", "Reports")}`}<span class="grow"></span>
+  const tabButton = (name, label) => x`<button type="button" aria-current=${(r.startsWith("load-") ? "board" : r.startsWith("mail-") ? "inbox" : r) === name ? "page" : null} onClick=${() => go(name)}>${label}</button>`;
+  return x`<span class="brand">NightAgent</span>${D.user && x`${tabButton("board", "Board")}${tabButton("inbox", inbox.count() ? `Inbox ${inbox.count()}` : "Inbox")}${tabButton("reports", "Reports")}`}<span class="grow"></span>
     ${installer && x`<button type="button" onClick=${() => { installer.prompt(); installer = null; draw(); }}>Install</button>`}
     ${D.user && !P.demo && tabButton("account", "Account")}`;
 }
@@ -590,7 +594,7 @@ function App() {
   if (needsPassword()) return x`<${ChoosePassword} />`;
   const r = route();
   return x`${P.demo && x`<div class="note row"><span><span class="strong">Try-it copy.</span> These loads, names and rates are made up, and what you change stays in this browser. The check-call button opens a real Gmail message to a made-up address, so don't send it.</span><${Btn} on=${() => { S.forms = {}; P.startOver(); toast("Fresh loads are up."); }}>Start over<//></div>`}
-    ${r === "reports" ? x`<${Reports} />` : r === "account" && !P.demo ? x`<${Account} />` : r.startsWith("load-") ? x`<${LoadPage} id=${r.slice(5)} key=${r} />` : x`<${Board} />`}`;
+    ${r === "reports" ? x`<${Reports} />` : r === "inbox" ? x`<${inbox.Inbox} />` : r.startsWith("mail-") ? x`<${inbox.DraftPage} id=${r.slice(5)} key=${r} />` : r === "account" && !P.demo ? x`<${Account} />` : r.startsWith("load-") ? x`<${LoadPage} id=${r.slice(5)} key=${r} />` : x`<${Board} />`}`;
 }
 let queued = false;
 function draw() {
@@ -621,8 +625,10 @@ function openData() {
   listen("settings", (docs) => {
     const s = Object.fromEntries(docs.map((d) => [d.id, d.data]));
     if (D.sync?.historyAt && D.sync.historyAt !== s.orders?.at) D.historyState = "idle";
+    D.intake = s.intake ?? null; D.mailAt = s.mail?.at ?? null;
     D.sync = s.sync ? { ...s.sync, historyAt: s.orders?.at } : null;
   });
+  inbox.open();
   P.team().then((t) => { D.people = Object.fromEntries(Object.entries(t).map(([id, name]) => [id, { name }])); draw(); }, console.warn);
   P.claude().then((c) => { claude = c; draw(); }, console.warn);
 }

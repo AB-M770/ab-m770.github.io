@@ -100,3 +100,9 @@ details>.in{padding:4px 14px 14px}
 
 label.check { display: flex; flex-direction: row; align-items: center; gap: 8px; width: auto; }
 label.check input { width: auto; min-height: 0; margin: 0; }
+
+/* The Inbox */
+.times{grid-template-columns:repeat(auto-fit,minmax(min(100%,250px),1fr))}
+table.lines td{padding:4px}table.lines td:first-child{max-width:none}table.lines input{min-width:74px}
+pre{margin:0;max-height:340px;overflow:auto;padding:10px;background:var(--zone);white-space:pre}
+summary{cursor:pointer;padding:6px 0}ol{margin:0;padding-left:22px;display:grid;gap:6px}ol.steps{padding:0;display:flex}

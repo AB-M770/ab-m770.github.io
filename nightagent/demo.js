@@ -1,5 +1,5 @@
 // A try-it copy: the same screens over made-up loads kept in this browser. Every name, number and rate here is invented.
-const KEY = "nightagent-try-it-1";
+const KEY = "nightagent-try-it-2";
 
 export function demo() {
   let store = read() ?? seed();
@@ -18,6 +18,16 @@ export function demo() {
       get: async (path) => { const [c, id] = at(path); return store[c]?.[id] ? plain(store[c][id]) : null; },
       create: async (path, data) => { const [c, id] = at(path); if (store[c]?.[id]) throw Object.assign(new Error("exists"), { code: "exists" }); (store[c] ??= {})[id] = plain(data); save(c); },
       merge: async (path, patch) => { const [c, id] = at(path); (store[c] ??= {})[id] = merge(store[c][id] ?? {}, plain(patch)); save(c); },
+    },
+    intake: {
+      customers: async () => [{ name: "Sample Forwarding", number: "100001", loads: 40 }, { name: "Sample Auto Parts", number: "100002", loads: 12 }],
+      key: async () => null,
+      paste: async () => { throw new Error("Pasting an email works in the real app, not in this copy."); },
+      post: async ({ id, load }) => {
+        const post = { state: "sent", mode: "test", by: "you", order: "9900100", customerOk: true, ref: load?.reference ?? "NA-SAMPLE", sentAt: new Date().toISOString() };
+        store.intake[id] = merge(store.intake[id], { post }); save("intake");
+        return { state: "sent", order: "9900100", mode: "test" };
+      },
     },
     team: async () => ({ you: "You", night: "Night desk" }),
     claude: async () => null,
@@ -59,6 +69,30 @@ function seed() {
     loads, history, reports: {},
     carriers: { "quickline-expedite": { name: "Quickline Expedite", contact: "Pat Example", email: "dispatch@quickline.example", phone: "555-0118" } },
     notes: { n1: { text: "9900003: the driver says the Laredo dock opens at 6. Call before you go.", by: "night", at: t(-50), acks: {} } },
-    settings: {},
+    settings: {}, ...emails(now, t), senders: {},
+  };
+}
+
+/** Two made-up load emails, one of them approved, and one that isn't a load. */
+function emails(now, t) {
+  const day = (n) => new Date(now + n * 86_400_000).toISOString().slice(0, 10);
+  const stop = (side, [Company, Street, City, State, Zip]) => Object.fromEntries(Object.entries({ Company, Street, City, State, Zip, Country: "US" }).map(([k, v]) => [side + k, v]));
+  const sent = (from, ours, minutes, subject, text) => ({ from, ours, at: t(minutes), subject, text });
+  const ask = "Pickup at tomorrow:\n\nSample Paste LLC\n100 Example Rd\nLouisville, KY 40211\n\nDeliver to:\n\nSample Coatings\n200 Example Rd\nFront Royal, VA 22630\n\n2 pallets 48x45x45, 2080 lbs.\nPickup between 10am and 3pm.";
+  const base = { by: "rules", seen: {}, keys: {} };
+  return {
+    intake: {
+      "m-demo1": { ...base, subject: "QUOTE FROM KY-VA", from: "Pat Example", email: "pat@sampleforwarding.example", count: 3, firstAt: t(-70), lastAt: t(-9), readAt: t(-9), screen: "green",
+        read: { isLoad: true, stage: "approved", contact: "Pat Example", vehicle: "sprinterVan", sell: 945, weightLbs: 2080, commodity: "Paste", lines: [{ pieces: 2, type: "Pallets", length: 48, width: 45, height: 45, weightLbs: null }],
+          ...stop("pick", ["Sample Paste LLC", "100 Example Rd", "Louisville", "KY", "40211"]), ...stop("drop", ["Sample Coatings", "200 Example Rd", "Front Royal", "VA", "22630"]), pickFrom: `${day(1)}T10:00`, pickTo: `${day(1)}T15:00`, dropBy: `${day(2)}T08:00`, doubts: [] } },
+      "m-demo2": { ...base, subject: "27804 to 14127", from: "Sam Example", email: "sam@home.example", count: 1, firstAt: t(-22), lastAt: t(-22), readAt: t(-22), screen: "yellow",
+        read: { isLoad: true, stage: "asked", contact: "Sam Example", weightLbs: 400, lines: [{ pieces: 1, type: "Pieces", length: 82, width: 48, height: 36, weightLbs: 400 }], pickZip: "27804", dropZip: "14127", pickCountry: "US", dropCountry: "US", doubts: ["The places come from the subject line. Check that pickup and delivery aren't reversed."] } },
+      "m-demo3": { ...base, subject: "Vans open this week", from: "Lakeside Hotshot", email: "ops@lakeside.example", count: 1, firstAt: t(-140), lastAt: t(-140), readAt: t(-140), read: { isLoad: false, stage: "asked", lines: [], doubts: [] } },
+    },
+    mail: {
+      "m-demo1": { messages: [sent("Pat Example", false, -70, "QUOTE FROM KY-VA", ask), sent("Night desk", true, -40, "Re: QUOTE FROM KY-VA", "Sprinter to pick up tomorrow 10AM and deliver the day after by 8AM.\n\nRate $945"), sent("Pat Example", false, -9, "Re: QUOTE FROM KY-VA", "This is approved. Who is the carrier?")] },
+      "m-demo2": { messages: [sent("Sam Example", false, -22, "27804 to 14127", "Need a price to move one small cart, 82x48x36, 400 lbs, today if you can.")] },
+      "m-demo3": { messages: [sent("Lakeside Hotshot", false, -140, "Vans open this week", "We have two vans open near Erie.")] },
+    },
   };
 }

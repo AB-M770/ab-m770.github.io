@@ -19,6 +19,8 @@ export async function connect() {
   return live(globalThis.supabase.createClient(SUPABASE_URL, SUPABASE_KEY), from);
 }
 
+/** Older drafts stay in the database, but the page doesn't download them again every minute. */
+const RECENT_DAYS = { intake: 7 };
 const split = (path) => { const [collection, id] = path.split("/"); return { p_collection: collection, p_id: id }; };
 function check({ data, error }) {
   if (!error) return data;
@@ -31,7 +33,9 @@ function live(sb, from) {
     const out = [];
     // The database returns at most 1,000 rows a call.
     for (let from = 0; ; from += 1000) {
-      const rows = check(await sb.from("docs").select("id,data").eq("collection", name).order("id").range(from, from + 999));
+      let q = sb.from("docs").select("id,data").eq("collection", name);
+      if (RECENT_DAYS[name]) q = q.gt("changed_at", new Date(Date.now() - RECENT_DAYS[name] * 86_400_000).toISOString());
+      const rows = check(await q.order("id").range(from, from + 999));
       out.push(...rows);
       if (rows.length < 1000) return out;
     }
@@ -65,6 +69,14 @@ function live(sb, from) {
     return data.text;
   };
 
+  /** Calls a function that answers in sentences, and passes its sentence on when it says no. */
+  const invoke = async (name, body) => {
+    const { data, error } = await sb.functions.invoke(name, { body });
+    if (!error) return data;
+    const said = await error.context?.json?.().catch(() => null);
+    throw new Error(said?.message ?? "There's no answer right now. Check your connection and try again.");
+  };
+
   return {
     demo: false,
     auth: {
@@ -84,6 +96,12 @@ function live(sb, from) {
       create: async (path, data) => { const { p_collection, p_id } = split(path); check(await sb.from("docs").insert({ collection: p_collection, id: p_id, data })); refresh(p_collection); },
       /** Changes only the fields given, inside the database, so two people saving at once don't undo each other. */
       merge: async (path, patch) => { check(await sb.rpc("merge_doc", { ...split(path), p_patch: patch })); refresh(split(path).p_collection); },
+    },
+    intake: {
+      paste: (text) => invoke("intake", { paste: text }),
+      post: (body) => invoke("post-load", body),
+      customers: async () => check(await sb.rpc("known_customers")) ?? [],
+      key: async () => { const key = check(await sb.rpc("intake_key")); return key ? { key, url: `${SUPABASE_URL}/functions/v1/intake` } : null; },
     },
     team: async () => Object.fromEntries((check(await sb.rpc("team_names")) ?? []).map((p) => [p.id, p.name])),
     /** Null until a Claude key is set up. Everything that uses it has a plain fallback. */
