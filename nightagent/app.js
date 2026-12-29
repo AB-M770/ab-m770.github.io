@@ -118,10 +118,11 @@ function SyncNote() {
   const s = syncAge(D.sync);
   if (s.state === "never") return x`<span class="soft small">Full Circle isn't connected yet. Loads here were added by the team.</span>`;
   const at = `Full Circle as of ${when(D.sync.at)}`;
+  const off = D.sync.tracking === false && x`<br /><span class="small strong">Live truck tracking is off. Watch moving loads in Full Circle.</span>`;
   const missed = D.sync.missed;
   if (s.state === "fresh" && missed) return x`<span class="warn small strong">${at}, but ${missed} ${missed === 1 ? "load" : "loads"} couldn't be read. Check Full Circle.</span>`;
-  if (s.state === "fresh") return x`<span class="soft small">${at}. Updates people log here show at once.</span>`;
-  return x`<span class="warn small strong">${at}, ${formatDuration(s.minutes)} old.${s.state === "failed" ? " The last refresh failed." : ""} Newer changes there won't show here.</span>`;
+  if (s.state === "fresh") return x`<span class="soft small">${at}. Updates people log here show at once.${off}</span>`;
+  return x`<span class="warn small strong">${at}, ${formatDuration(s.minutes)} old.${s.state === "failed" ? " The last refresh failed." : ""} Newer changes there won't show here.${off}</span>`;
 }
 
 function Board() {
@@ -135,7 +136,7 @@ function Board() {
     .slice(0, 200);
   const chase = all.filter(toChase);
   return x`<div class="head"><div>
-      <h1>${need ? `${need} ${need === 1 ? "load needs" : "loads need"} you` : moving ? "Every moving load is on time" : "No loads are moving"}</h1>
+      <h1>${need ? `${need} ${need === 1 ? "load needs" : "loads need"} you` : counts.blind ? `${counts.blind} ${counts.blind === 1 ? "load is" : "loads are"} moving without tracking` : moving ? "Every moving load is on time" : "No loads are moving"}</h1>
       <${SyncNote} /></div>
       <div class="row"><${Btn} cls="go" on=${() => startEdit(null)}>Add a load<//></div></div>
     ${D.state === "slow" && x`<p class="note warn">The team's data is taking a while to arrive. What you see may be out of date.</p>`}

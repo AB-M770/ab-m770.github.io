@@ -23,6 +23,8 @@ export function mergeLoad(id, doc) {
   const own = filled(doc);
   const fc = filled(doc.fc);
   const l = { ...BLANK, ...fc, ...own, id, fromFullCircle: Boolean(doc.fc), manifest: doc.fc?.manifest ?? null };
+  // With live tracking off, Full Circle only gives the plan. Until someone here logs an update, nothing says how the load is doing.
+  l.untracked = Boolean(doc.fc?.untracked) && !own.lastUpdateAt && (own.status ?? "booked") === "booked";
   if (fc.status && own.status && own.status !== "cancelled") {
     l.status = LOAD_STATUSES.indexOf(fc.status) > LOAD_STATUSES.indexOf(own.status) ? fc.status : own.status;
   }
@@ -50,6 +52,7 @@ export const RISKS = [
   { key: "late", label: "Late" },
   { key: "risk", label: "At risk" },
   { key: "quiet", label: "No news" },
+  { key: "blind", label: "Moving, not tracked" },
   { key: "booked", label: "Not dispatched" },
   { key: "ok", label: "On time" },
   { key: "old", label: "Past pickup, not dispatched" },
@@ -58,14 +61,15 @@ export const RISKS = [
 
 /** Where a load sits on the board, with the plain reasons for it. */
 export function assess(l, now = new Date()) {
-  const alerts = loadAlerts(l, now);
-  const call = checkCall(l, now);
+  const alerts = l.untracked ? [] : loadAlerts(l, now);
+  const call = l.untracked ? { state: "none", dueAt: null, minutesLeft: null } : checkCall(l, now);
   const lateNow = alerts.some((a) => (a.code === "late_delivery" && new Date(l.deliverAt) < now) || a.code === "late_pickup");
   const risk =
     // Full Circle keeps orders open after their pickup time has passed. They are not late loads, so they sit apart.
     l.status === "booked" && lateNow ? "late"
     : l.status === "booked" ? (l.pickupAt && new Date(l.pickupAt) < now ? "old" : "booked")
     : !MOVING_STATUSES.includes(l.status) ? "done"
+    : l.untracked ? "blind"
     : lateNow ? "late"
     : alerts.some((a) => a.code === "late_delivery") || l.doubts.length ? "risk"
     : call.state === "overdue" ? "quiet"
@@ -158,5 +162,5 @@ export const draftIsUsable = (body, l) => typeof body === "string" && body.inclu
 export function syncAge(sync, now = new Date()) {
   if (!sync?.at) return { state: "never", minutes: null };
   const minutes = Math.max(0, minutesBetween(sync.at, now));
-  return { state: sync.ok === false ? "failed" : minutes > 10 ? "stale" : "fresh", minutes };
+  return { state: sync.ok === false ? "failed" : minutes > (sync.tracking === false ? 25 : 10) ? "stale" : "fresh", minutes };
 }
