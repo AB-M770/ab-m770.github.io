@@ -19,15 +19,20 @@ export function toDraft(id, data, loads = []) {
   const match = post.state === "sent" && post.mode === "live" && !post.order ? loads.find((l) => l.fromFullCircle && l.customerRef === post.ref && String(l.customerNo ?? "") === String(post.load?.customerNo ?? "")) : null;
   const order = f.orderNumber ?? (post.mode === "live" ? post.order ?? match?.ref : null) ?? null;
   const real = post.state === "sent" && post.mode === "live";
-  const view = data.closed ? "closed" : order || real ? "done" : f.isLoad ? "open" : "not";
+  const view = data.closed ? "closed" : real || (order && (f.isLoad || data.edit?.orderNumber)) ? "done" : f.isLoad ? "open" : "not";
   const stage = f.stage in STAGE ? f.stage : "asked";
+  const twin = view === "open" ? twinOf(f, loads.filter((l) => !data.edit?.notOrders?.[l.ref])) : null;
   return {
-    id, f, post, order, view, stage, stageLabel: view === "done" ? (order ? `Order ${order}` : "Sent, number on its way") : STAGE[stage], tested: post.state === "sent" && post.mode === "test",
+    id, f, post, order, view, stage, twin, stageLabel: twin ? `May be order ${twin.ref}` : view === "done" ? (order ? `Order ${order}` : "Sent, number on its way") : STAGE[stage], tested: post.state === "sent" && post.mode === "test",
     lane: `${spot(f.pickCity, f.pickState, f.pickZip)} to ${spot(f.dropCity, f.dropState, f.dropZip)}`, freight: freightLine(f),
     subject: data.subject || "No subject", from: data.from || "Unknown sender", email: data.email ?? null, screen: data.screen ?? null, by: data.by ?? null, count: data.count ?? 1,
     readAt: data.readAt ?? null, firstAt: data.firstAt ?? data.lastAt, lastAt: data.lastAt, closed: data.closed ?? null,
   };
 }
+const same = (a, b) => words(a) === words(b);
+/** An order already on the board between the same two towns around the same pickup. The team often enters one while it is still quoting. */
+const twinOf = (f, loads) => (f.pickCity && f.dropCity ? loads.find((l) => l.fromFullCircle && same(l.originCity, f.pickCity) && same(l.originState, f.pickState) && same(l.destCity, f.dropCity) && same(l.destState, f.dropState)
+  && !(Math.abs(new Date(l.pickupAt) - new Date(f.pickFrom ?? f.pickTo)) > 5 * 86_400_000)) ?? null : null);
 export const byNeed = (a, b) => RANK[a.stage] - RANK[b.stage] || (a.lastAt < b.lastAt ? 1 : -1);
 function freightLine(f) {
   const pieces = (f.lines ?? []).reduce((a, l) => a + (l.pieces ?? 0), 0);
